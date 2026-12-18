@@ -1,0 +1,4 @@
+model_name,holdout_days,actual_7d_kwh,predicted_7d_kwh,total_7d_error_pct,daily_mae_kwh,daily_rmse_kwh,daily_mape_pct,actual_7d_bill_eur,predicted_7d_bill_eur,bill_7d_error_eur
+DOW x 30-Min Seasonal Average (Excel Model),7,115.54,115.53,-0.01,2.84,3.31,18.54,41.6,41.59,-0.0
+Flat 26-Day Mean Baseline,7,115.54,115.99,0.39,2.84,3.2,18.65,41.6,41.73,0.14
+Seasonal Naive (Prior Week Lag-7),7,115.54,118.83,2.85,3.19,3.74,21.38,41.6,42.6,1.0

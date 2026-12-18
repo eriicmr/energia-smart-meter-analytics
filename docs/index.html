@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Irish Smart-Meter Energy &amp; Tariff Analytics | Eric Moraes</title>
+  <meta
+    name="description"
+    content="Interactive smart-meter analytics dashboard: 33-day Irish household electricity audit, statistical anomaly detection, 7-day holdout forecast backtest, and Smart ToU vs Night-Boost tariff simulator."
+  />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230f2942'/%3E%3Cpath d='M18 5L9 18h6l-1 9 9-13h-6l1-9z' fill='%230d9488'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-block">
+        <h1>Irish Smart-Meter Energy &amp; Tariff Analytics</h1>
+        <p class="brand-meta">
+          Energia Half-Hourly Meter Log (2026-06-24 to 2026-07-26) &middot; 1,584 Intervals &middot; SQLite, Python &amp; Audited Excel Model
+        </p>
+      </div>
+      <div class="topbar-actions">
+        <a class="header-link" href="https://github.com/eriicmr/energia-smart-meter-analytics" target="_blank" rel="noopener">GitHub Repo</a>
+        <a class="header-link" href="https://github.com/eriicmr/energia-smart-meter-analytics/tree/main/sql" target="_blank" rel="noopener">SQL Queries</a>
+        <a class="header-link primary" href="https://github.com/eriicmr/energia-smart-meter-analytics/raw/main/excel/Energia_Smart_Meter_Analytics_Fixed.xlsx" target="_blank" rel="noopener">Download Fixed Excel</a>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tab-bar-wrap" aria-label="Dashboard Views">
+    <div class="tab-bar" role="tablist">
+      <button class="tab-btn active" id="tab-btn-usage" role="tab" aria-selected="true" data-tab="usage">
+        1. Daily Usage, Anomalies &amp; Forecast
+      </button>
+      <button class="tab-btn" id="tab-btn-profile" role="tab" aria-selected="false" data-tab="profile">
+        2. 24x7 Load Profile &amp; 7-Day Backtest
+      </button>
+      <button class="tab-btn" id="tab-btn-tariff" role="tab" aria-selected="false" data-tab="tariff">
+        3. Irish Smart Tariff Simulator
+      </button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: DAILY USAGE, ANOMALIES & FORECAST -->
+    <section id="tab-usage" class="tab-panel active" role="tabpanel">
+      <div class="slicer-bar">
+        <div class="slicer-group">
+          <span class="slicer-label">Day Type</span>
+          <button class="pill-btn active" data-daytype="All">All Days</button>
+          <button class="pill-btn" data-daytype="Weekday">Weekday</button>
+          <button class="pill-btn" data-daytype="Weekend">Weekend</button>
+        </div>
+        <div class="slicer-group">
+          <span class="slicer-label">Week</span>
+          <select id="week-filter" class="select-input" aria-label="Filter by week">
+            <option value="All">All 5 Weeks (33 Days)</option>
+            <option value="Week 1">Week 1 (Jun 24 - Jun 28)</option>
+            <option value="Week 2">Week 2 (Jun 29 - Jul 05)</option>
+            <option value="Week 3">Week 3 (Jul 06 - Jul 12)</option>
+            <option value="Week 4">Week 4 (Jul 13 - Jul 19)</option>
+            <option value="Week 5">Week 5 (Jul 20 - Jul 26)</option>
+          </select>
+          <label class="toggle-wrap">
+            <input type="checkbox" id="toggle-forecast" checked />
+            Show 30-day forward forecast
+          </label>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-title">Filtered Consumption</div>
+          <div class="kpi-value" id="kpi-total-kwh">546.4 kWh</div>
+          <div class="kpi-sub" id="kpi-days-sub">33 complete days (1,584 slots)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">Reconciled Bill (9% VAT)</div>
+          <div class="kpi-value teal" id="kpi-total-bill">€196.61</div>
+          <div class="kpi-sub" id="kpi-bill-sub">+€13.19 recovered from 2-day cutoff bug</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">Mean Daily Usage</div>
+          <div class="kpi-value" id="kpi-avg-kwh">16.56 kWh</div>
+          <div class="kpi-sub" id="kpi-avg-bill">€5.96/day avg &middot; σ = 2.18 kWh</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">30-Day Forward Forecast</div>
+          <div class="kpi-value blue" id="kpi-fc-bill">€177.62</div>
+          <div class="kpi-sub">493.1 kWh projected (Jul 27 - Aug 25)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">Peak 30-Min Spike</div>
+          <div class="kpi-value coral" id="kpi-peak-slot">2.05 kWh</div>
+          <div class="kpi-sub">2026-07-02 at 20:30 (4.10 kW avg)</div>
+        </div>
+      </div>
+
+      <div class="grid-asymmetric">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Daily consumption, statistical anomalies (±1.96σ), and 30-day forecast</h2>
+              <p class="card-subtitle">Click any actual day on the line chart to inspect its 48 half-hourly meter slots on the right.</p>
+            </div>
+            <span class="badge amber">Days 32-33 recovered</span>
+          </div>
+          <div class="chart-box tall">
+            <canvas id="chart-daily-series"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Half-hourly day inspector</h2>
+              <p class="card-subtitle">Compare one day against the 33-day average curve.</p>
+            </div>
+            <select id="date-inspector-select" class="select-input" aria-label="Select date to inspect"></select>
+          </div>
+          <div class="inspector-meta" id="inspector-meta"></div>
+          <div class="chart-box compact">
+            <canvas id="chart-day-inspector"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Workbook QA audit log</h2>
+            <p class="card-subtitle">Four discrepancies found in the original tracking spreadsheet and fixed across the SQL and Excel models.</p>
+          </div>
+          <span class="badge teal">0 formula errors verified</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Audit Check</th>
+                <th>Original Workbook Issue</th>
+                <th>Fixed Model Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>31 vs. 33 Day Coverage</strong></td>
+                <td>Raw tab held 33 days (546.38 kWh) while Daily_Summary stopped at Jul 24 (509.08 kWh / €183.42).</td>
+                <td>Extended to all 33 days (546.38 kWh / €196.61), closing the 37.30 kWh and €13.19 gap.</td>
+              </tr>
+              <tr>
+                <td><strong>Hardcoded Cutoff Date</strong></td>
+                <td>Forecast referenced hardcoded DATE(2026,7,24), creating a 2-day overlap with Jul 25-26 actuals.</td>
+                <td>Replaced with dynamic MAX(Daily_Summary!A2:A34)+1 so forward forecast begins cleanly on Jul 27.</td>
+              </tr>
+              <tr>
+                <td><strong>Forecast Range &amp; Headers</strong></td>
+                <td>Dashboard summed B1:B1440 (header + 1,439 slots), dropping slot 1,440; typo Acutal_Daily_Bill and non-breaking spaces.</td>
+                <td>Standardized row-1 headers and aligned exact 1,440 half-hourly slots across Forecast!E2:E1441 (€177.62).</td>
+              </tr>
+              <tr>
+                <td><strong>Tariff Optimization Scope</strong></td>
+                <td>Parameters only tested shifting 20% of 17:00-19:00 (€2.77/mo), omitting standing charges and 23:00-02:00 loads.</td>
+                <td>Added 5-scenario Smart ToU and Night-Boost model accounting for higher standing fees and timer delays.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: 24x7 LOAD PROFILE & 7-DAY BACKTEST -->
+    <section id="tab-profile" class="tab-panel" role="tabpanel">
+      <div class="slicer-bar">
+        <div class="slicer-group">
+          <span class="slicer-label">Hourly Curve View</span>
+          <button class="pill-btn active" data-curve="both">Weekday vs Weekend</button>
+          <button class="pill-btn" data-curve="all">All Days Mean</button>
+          <button class="pill-btn" data-curve="weekday">Weekday Only</button>
+          <button class="pill-btn" data-curve="weekend">Weekend Only</button>
+        </div>
+        <span class="badge slate">Hover any heatmap cell for exact kW load and CRU band</span>
+      </div>
+
+      <div class="kpi-grid cols-4">
+        <div class="kpi-card">
+          <div class="kpi-title">Evening Peak (18:00-20:59)</div>
+          <div class="kpi-value coral">37.2%</div>
+          <div class="kpi-sub">203.1 kWh compressed into 3 hours</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">Late-Night Block (23:00-01:59)</div>
+          <div class="kpi-value blue">22.0%</div>
+          <div class="kpi-sub">120.1 kWh right before 02:00 Boost</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">Overnight Standby (02:00-07:59)</div>
+          <div class="kpi-value teal">0.18 kW</div>
+          <div class="kpi-sub">0.091 kWh/30m constant baseload</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">7-Day Holdout Bill Error</div>
+          <div class="kpi-value teal">-0.01%</div>
+          <div class="kpi-sub">€41.59 pred vs €41.60 actual (18.5% daily MAPE)</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">24x7 consumption heatmap (mean kWh per 30-min interval)</h2>
+            <p class="card-subtitle">Sunday 19:00 reaches 1.39 kWh/30m, while 02:00-05:59 stays flat at standby load (5.1% of total usage).</p>
+          </div>
+          <div class="slicer-group">
+            <span class="badge teal">Boost 02-06: 5.1%</span>
+            <span class="badge coral">CRU Peak 17-19: 16.6%</span>
+            <span class="badge amber">Late Night 23-02: 22.0%</span>
+          </div>
+        </div>
+        <div class="heatmap-wrap" id="heatmap-container"></div>
+        <div class="hm-readout" id="hm-readout">
+          <span>Hover or click any hour cell above to read its half-hourly mean, average kW load, and Irish CRU smart tariff band.</span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Hourly load curve by day type</h2>
+              <p class="card-subtitle">Shaded bands mark Irish CRU smart tariff windows.</p>
+            </div>
+          </div>
+          <div class="chart-box">
+            <canvas id="chart-hourly-curve"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">7-day out-of-sample backtest (Jul 20 - Jul 26)</h2>
+              <p class="card-subtitle">Trained strictly on Jun 24 - Jul 19; single-day anomalies cancel out over a full week.</p>
+            </div>
+            <span class="badge teal">€0.00 weekly bias</span>
+          </div>
+          <div class="chart-box">
+            <canvas id="chart-backtest"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Holdout model benchmark table</h2>
+            <p class="card-subtitle">All three baselines tested out-of-sample on the final 7 full days (336 intervals).</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="backtest-table">
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th class="num">Actual 7d kWh</th>
+                <th class="num">Pred 7d kWh</th>
+                <th class="num">7d Error %</th>
+                <th class="num">Daily MAE</th>
+                <th class="num">Daily RMSE</th>
+                <th class="num">Daily MAPE</th>
+                <th class="num">Actual 7d Bill</th>
+                <th class="num">Pred 7d Bill</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: IRISH SMART TARIFF SIMULATOR -->
+    <section id="tab-tariff" class="tab-panel" role="tabpanel">
+      <div class="sim-panel">
+        <div class="sim-presets">
+          <div class="slicer-group">
+            <span class="slicer-label">Load-Shift Presets</span>
+            <button class="pill-btn" id="preset-passive">No Behavior Change (0% / 0%)</button>
+            <button class="pill-btn active" id="preset-recommended">Recommended Timer Shift (30% Eve / 60% Late)</button>
+            <button class="pill-btn" id="preset-aggressive">Aggressive Shift (50% Eve / 80% Late)</button>
+          </div>
+          <button class="pill-btn" id="btn-reset-rates">Reset Benchmark Rates</button>
+        </div>
+
+        <div class="sim-sliders">
+          <div class="slider-block">
+            <label for="slider-eve">
+              <span>Evening load shifted off-peak (17:00-20:59 &middot; 203.1 kWh)</span>
+              <span class="val-tag" id="lbl-eve">30%</span>
+            </label>
+            <input type="range" id="slider-eve" min="0" max="60" step="5" value="30" />
+            <div class="slider-hint">Dishwasher, laundry, or dryer moved from evening peak into Night or 02:00-06:00 Boost.</div>
+          </div>
+
+          <div class="slider-block">
+            <label for="slider-late">
+              <span>Late-night load delayed into Boost (23:00-01:59 &middot; 120.1 kWh)</span>
+              <span class="val-tag" id="lbl-late">60%</span>
+            </label>
+            <input type="range" id="slider-late" min="0" max="90" step="5" value="60" />
+            <div class="slider-hint">Uses appliance 2-3 hour delay timers to move existing late-night runs past 02:00 AM.</div>
+          </div>
+        </div>
+
+        <div class="rate-inputs">
+          <div class="rate-field">
+            <label for="in-flat-rate">Flat 24h Rate (€/kWh)</label>
+            <input type="number" id="in-flat-rate" step="0.01" min="0.05" max="0.90" value="0.28" />
+          </div>
+          <div class="rate-field">
+            <label for="in-tou-night">Smart ToU Night (€/kWh)</label>
+            <input type="number" id="in-tou-night" step="0.01" min="0.05" max="0.60" value="0.16" />
+          </div>
+          <div class="rate-field">
+            <label for="in-nb-boost">Night-Boost 02-06 (€/kWh)</label>
+            <input type="number" id="in-nb-boost" step="0.01" min="0.03" max="0.40" value="0.09" />
+          </div>
+          <div class="rate-field">
+            <label for="in-vat">Irish VAT (%)</label>
+            <input type="number" id="in-vat" step="0.5" min="0" max="25" value="9.0" />
+          </div>
+        </div>
+      </div>
+
+      <div class="verdict-banner good" id="sim-verdict"></div>
+
+      <div class="kpi-grid cols-3">
+        <div class="kpi-card">
+          <div class="kpi-title">Flat 24h (Current Baseline)</div>
+          <div class="kpi-value" id="sim-flat-annual">€2,174.62/yr</div>
+          <div class="kpi-sub" id="sim-flat-sub">€178.74 / 30 days &middot; €0.83/day standing</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">Smart Day/Night/Peak (Shifted)</div>
+          <div class="kpi-value blue" id="sim-tou-annual">€2,003.55/yr</div>
+          <div class="kpi-sub" id="sim-tou-sub">Saves €171.06/yr (-7.9%)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">Smart Night-Boost (Shifted)</div>
+          <div class="kpi-value teal" id="sim-nb-annual">€1,923.79/yr</div>
+          <div class="kpi-sub" id="sim-nb-sub">Saves €250.83/yr (-11.5%)</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Annualized bill across all 5 tariff scenarios</h2>
+              <p class="card-subtitle">Updates live as you move the load-shift sliders or unit rates above.</p>
+            </div>
+          </div>
+          <div class="chart-box">
+            <canvas id="chart-tariff-bars"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">33-day load reallocation by tariff band (kWh)</h2>
+              <p class="card-subtitle">Shows how kWh move out of Peak, Day, and Late-Night into the 02:00-06:00 Boost window.</p>
+            </div>
+          </div>
+          <div class="chart-box">
+            <canvas id="chart-band-shift"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="caveat-note">
+        <strong>Seasonality &amp; rate disclosure:</strong> Current Flat 24h inputs (€0.28/kWh, €0.83/day standing, 9% VAT) come directly from the household's Energia billing sheet. Smart Day/Night/Peak (€0.30 Day / €0.37 Peak / €0.16 Night / €0.88 standing) and Smart Night-Boost (€0.31 Day / €0.37 Peak / €0.18 Night / €0.09 Boost / €0.92 standing) use benchmark Irish residential smart-tariff rates. Annualized totals extrapolate 33 Irish summer days (Jun 24 - Jul 26) and do not capture winter electric heating demand.
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Built by Eric Moraes &middot; SQLite + Python + Audited Excel + Chart.js</span>
+    <span>
+      <a href="https://github.com/eriicmr/energia-smart-meter-analytics" target="_blank" rel="noopener">Source Repository</a>
+      &middot;
+      <a href="https://eriicmr.github.io/ga4-bigquery-attribution/" target="_blank" rel="noopener">GA4 Attribution Dashboard</a>
+      &middot;
+      <a href="https://eriicmr.github.io/cafe-unit-economics-bi/" target="_blank" rel="noopener">Cafe Unit Economics Dashboard</a>
+    </span>
+  </footer>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

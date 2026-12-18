@@ -1,0 +1,6 @@
+scenario_name,energy_33d_excl_vat,standing_33d_excl_vat,total_33d_incl_vat,normalized_30d_bill_eur,annualized_bill_eur,annual_savings_vs_flat_eur,annual_savings_pct
+Flat 24h (Current Plan),152.99,27.39,196.61,178.74,2174.62,0.0,0.0
+Smart Day/Night/Peak (No Behavior Change),148.41,29.04,193.42,175.83,2139.32,35.3,1.62
+Smart Day/Night/Peak (30% Evening Shift),137.15,29.04,181.14,164.68,2003.55,171.06,7.87
+Smart Night-Boost (No Behavior Change),152.03,30.36,198.81,180.73,2198.91,-24.29,-1.12
+Smart Night-Boost (Timer Shift: 60% Late-Night + 30% Evening),129.21,30.36,173.93,158.12,1923.79,250.83,11.53
